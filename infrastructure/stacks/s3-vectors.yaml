@@ -1,0 +1,32 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: S3 Vectors semantic index for synthetic service desk knowledge articles
+Parameters:
+  Environment: {Type: String, AllowedPattern: '^[a-z][a-z0-9-]{1,15}$'}
+Resources:
+  KnowledgeVectorBucket:
+    Type: AWS::S3Vectors::VectorBucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      VectorBucketName: !Sub 'service-desk-${AWS::AccountId}-${Environment}-kb-vectors-v2'
+      Tags:
+        - {Key: Application, Value: service-desk}
+        - {Key: Environment, Value: !Ref Environment}
+  KnowledgeVectorIndex:
+    Type: AWS::S3Vectors::Index
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      VectorBucketArn: !GetAtt KnowledgeVectorBucket.VectorBucketArn
+      IndexName: support-articles
+      DataType: float32
+      Dimension: 1024
+      DistanceMetric: cosine
+      Tags:
+        - {Key: Application, Value: service-desk}
+        - {Key: Environment, Value: !Ref Environment}
+Outputs:
+  VectorBucketName: {Value: !Sub 'service-desk-${AWS::AccountId}-${Environment}-kb-vectors-v2'}
+  VectorBucketArn: {Value: !GetAtt KnowledgeVectorBucket.VectorBucketArn}
+  VectorIndexName: {Value: support-articles}
+  VectorIndexArn: {Value: !GetAtt KnowledgeVectorIndex.IndexArn}

@@ -1,0 +1,240 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Cognito-protected service desk API Gateway and Lambda bridge
+Parameters:
+  Environment:
+    Type: String
+    AllowedPattern: '^[a-z][a-z0-9-]{1,15}$'
+  WebOrigin:
+    Type: String
+    AllowedPattern: '^https://[A-Za-z0-9.-]+$'
+  RuntimeArn:
+    Type: String
+  GatewayArn: {Type: String}
+  GatewayUrl: {Type: String}
+  DbHost: {Type: String}
+  DbName: {Type: String}
+  DbSecretArn: {Type: String}
+  PrivateSubnetA: {Type: AWS::EC2::Subnet::Id}
+  PrivateSubnetB: {Type: AWS::EC2::Subnet::Id}
+  ApiSecurityGroup: {Type: AWS::EC2::SecurityGroup::Id}
+  SupportPromptArn: {Type: String}
+Resources:
+  ServiceDeskUserPool:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UserPoolName: !Sub 'servicedesk-${Environment}'
+      AdminCreateUserConfig:
+        AllowAdminCreateUserOnly: true
+      AccountRecoverySetting:
+        RecoveryMechanisms:
+          - Name: admin_only
+            Priority: 1
+      AutoVerifiedAttributes: [email]
+      Schema:
+        - Name: employee_id
+          AttributeDataType: Number
+          Mutable: false
+          Required: false
+      UsernameAttributes: [email]
+      UsernameConfiguration:
+        CaseSensitive: false
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 12
+          RequireLowercase: true
+          RequireNumbers: true
+          RequireSymbols: true
+          RequireUppercase: true
+  ServiceDeskUserPoolClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      ClientName: !Sub 'servicedesk-web-${Environment}'
+      UserPoolId: !Ref ServiceDeskUserPool
+      GenerateSecret: false
+      PreventUserExistenceErrors: ENABLED
+      ExplicitAuthFlows:
+        - ALLOW_USER_SRP_AUTH
+        - ALLOW_REFRESH_TOKEN_AUTH
+      ReadAttributes: [email, email_verified, sub, custom:employee_id]
+      WriteAttributes: [email]
+      RefreshTokenValidity: 30
+      TokenValidityUnits:
+        RefreshToken: days
+  ApiGateway:
+    Type: AWS::Serverless::Api
+    Properties:
+      Name: !Sub 'servicedesk-${Environment}'
+      StageName: v1
+      EndpointConfiguration: REGIONAL
+      Cors:
+        AllowOrigin: !Sub "'${WebOrigin}'"
+        AllowHeaders: "'Content-Type,Authorization'"
+        AllowMethods: "'GET,POST,PUT,OPTIONS'"
+      Auth:
+        DefaultAuthorizer: CognitoAuthorizer
+        AddDefaultAuthorizerToCorsPreflight: false
+        Authorizers:
+          CognitoAuthorizer:
+            UserPoolArn: !GetAtt ServiceDeskUserPool.Arn
+  ServiceDeskApiFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      Dockerfile: lambda_api/Dockerfile
+      DockerContext: ../../
+      DockerTag: service-desk-api
+    Properties:
+      PackageType: Image
+      Architectures: [x86_64]
+      MemorySize: 1024
+      Timeout: 60
+      Environment:
+        Variables:
+          BEDROCK_AGENT_RUNTIME_ARN: !Ref RuntimeArn
+          GATEWAY_URL: !Ref GatewayUrl
+          DB_HOST: !Ref DbHost
+          DB_NAME: !Ref DbName
+          DB_SECRET_ARN: !Ref DbSecretArn
+          SUPPORT_PROMPT_ARN: !Ref SupportPromptArn
+          RDS_CA_BUNDLE: /etc/ssl/certs/rds-global-bundle.pem
+          CORS_ORIGIN: !Ref WebOrigin
+      VpcConfig:
+        SecurityGroupIds: [!Ref ApiSecurityGroup]
+        SubnetIds: [!Ref PrivateSubnetA, !Ref PrivateSubnetB]
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: bedrock-agentcore:InvokeAgentRuntime
+              Resource:
+                - !Ref RuntimeArn
+                - !Sub '${RuntimeArn}/runtime-endpoint/DEFAULT'
+        - Statement:
+            - Effect: Allow
+              Action: secretsmanager:GetSecretValue
+              Resource: !Ref DbSecretArn
+            - Effect: Allow
+              Action: bedrock-agentcore:InvokeGateway
+              Resource: !Ref GatewayArn
+        - Statement:
+            - Effect: Allow
+              Action: bedrock:GetPrompt
+              Resource: !Ref SupportPromptArn
+      Events:
+        Invocation:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ApiGateway
+            Path: /invocations
+            Method: POST
+            Auth:
+              Authorizer: CognitoAuthorizer
+        Tickets:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ApiGateway
+            Path: /tickets
+            Method: GET
+            Auth: {Authorizer: CognitoAuthorizer}
+        TicketSummary:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ApiGateway
+            Path: /tickets/summary
+            Method: GET
+            Auth: {Authorizer: CognitoAuthorizer}
+        TicketsCreate:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ApiGateway
+            Path: /tickets
+            Method: POST
+            Auth: {Authorizer: CognitoAuthorizer}
+        TicketOfferDismissal:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ApiGateway
+            Path: /tickets/dismiss
+            Method: POST
+            Auth: {Authorizer: CognitoAuthorizer}
+        Articles:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ApiGateway
+            Path: /articles
+            Method: GET
+            Auth: {Authorizer: CognitoAuthorizer}
+        Article:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ApiGateway
+            Path: /articles/{article_id}
+            Method: GET
+            Auth: {Authorizer: CognitoAuthorizer}
+        SettingsRead:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ApiGateway
+            Path: /settings
+            Method: GET
+            Auth: {Authorizer: CognitoAuthorizer}
+        SettingsWrite:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ApiGateway
+            Path: /settings
+            Method: PUT
+            Auth: {Authorizer: CognitoAuthorizer}
+        SettingsPromptRead:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ApiGateway
+            Path: /settings/prompt
+            Method: GET
+            Auth: {Authorizer: CognitoAuthorizer}
+        VpnStatus:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ApiGateway
+            Path: /vpn-status
+            Method: GET
+            Auth: {Authorizer: CognitoAuthorizer}
+        Conversations:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ApiGateway
+            Path: /conversations
+            Method: GET
+            Auth: {Authorizer: CognitoAuthorizer}
+  UnauthorizedGatewayResponse:
+    Type: AWS::ApiGateway::GatewayResponse
+    Properties:
+      RestApiId: !Ref ApiGateway
+      ResponseType: UNAUTHORIZED
+      StatusCode: '401'
+      ResponseParameters:
+        gatewayresponse.header.Access-Control-Allow-Origin: !Sub "'${WebOrigin}'"
+        gatewayresponse.header.Access-Control-Allow-Headers: "'Content-Type,Authorization'"
+        gatewayresponse.header.Access-Control-Allow-Methods: "'GET,POST,PUT,OPTIONS'"
+      ResponseTemplates:
+        application/json: '{"message":"Unauthorized"}'
+  ForbiddenGatewayResponse:
+    Type: AWS::ApiGateway::GatewayResponse
+    Properties:
+      RestApiId: !Ref ApiGateway
+      ResponseType: ACCESS_DENIED
+      StatusCode: '403'
+      ResponseParameters:
+        gatewayresponse.header.Access-Control-Allow-Origin: !Sub "'${WebOrigin}'"
+        gatewayresponse.header.Access-Control-Allow-Headers: "'Content-Type,Authorization'"
+        gatewayresponse.header.Access-Control-Allow-Methods: "'GET,POST,PUT,OPTIONS'"
+      ResponseTemplates:
+        application/json: '{"message":"Forbidden"}'
+Outputs:
+  ApiBaseUrl:
+    Value: !Sub 'https://${ApiGateway}.execute-api.${AWS::Region}.${AWS::URLSuffix}/v1'
+  UserPoolId:
+    Value: !Ref ServiceDeskUserPool
+  UserPoolClientId:
+    Value: !Ref ServiceDeskUserPoolClient
+  UserPoolArn:
+    Value: !GetAtt ServiceDeskUserPool.Arn

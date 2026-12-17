@@ -1,0 +1,20 @@
+{
+  "Configuration": [
+    {
+      "Key": "Environment",
+      "Value": "${EnvironmentName}"
+    },
+    {
+      "Key": "PrivateSubnetA",
+      "Value": "${CF_OUT_PrivateSubnetA}"
+    },
+    {
+      "Key": "PrivateSubnetB",
+      "Value": "${CF_OUT_PrivateSubnetB}"
+    },
+    {
+      "Key": "DatabaseSecurityGroup",
+      "Value": "${CF_OUT_DatabaseSecurityGroup}"
+    }
+  ]
+}

@@ -1,0 +1,74 @@
+Build a polished, responsive internal IT service desk web app for employees.
+
+## Stack and implementation
+
+- Use Next.js App Router, TypeScript, Tailwind CSS, shadcn/ui, and lucide-react.
+- Create a coherent, production-quality interface with accessible contrast, keyboard navigation, responsive layouts, and clear loading, success, empty, and error states.
+- Use realistic local mock data and a small mock service layer. Keep UI components separate from authentication and service adapters so Cognito and a secure backend can replace the mocks later.
+- Do not add AWS credentials to the browser, invoke AgentCore directly from the browser, or let the client choose an employee ID. The current runtime is IAM protected; future calls must go through a trusted backend that verifies Cognito identity and maps it to an employee.
+
+## Mocked sign-in
+
+- Start at a clean sign-in page with company wordmark, “IT Service Desk” title, short welcome text, email and password fields, a primary “Sign in” button, and a “Show password” toggle.
+- Mock authentication locally. Accept any non-empty email and password, then sign in as the demo employee “Alex Employee” with email `alex.employee@example.test`.
+- Do not show sign-up, registration, forgot-password, password-reset, or account-recovery links or flows. Do not imply Cognito is connected yet.
+- Include a small “Demo sign-in” hint with the seeded demo email and tell the user to enter any password. Never store or display the entered password.
+- Provide an avatar menu with the demo employee’s name, email, and Sign out. Signing out returns to the sign-in page and clears in-memory mock session state.
+
+## App shell and visual direction
+
+- Design a calm, trustworthy enterprise support workspace: warm off-white canvas, deep navy/slate navigation, restrained blue accent, subtle borders, rounded cards, and compact but readable typography. Avoid a generic analytics-dashboard look.
+- Use a left sidebar on desktop with Overview, Ask IT, My tickets, Knowledge, and Settings. On mobile, use a compact header and accessible navigation drawer or bottom navigation.
+- Keep the main content centered with a comfortable maximum width. Use clear headings, concise labels, and plenty of whitespace.
+- Add a top bar with page title/breadcrumb, a small synthetic “VPN service operational” indicator, and the employee avatar menu.
+
+## Overview
+
+- Welcome Alex by name and show a prominent “How can IT help?” prompt with a large support request box and “Start a conversation” action.
+- Show a few compact, mock summary cards such as open tickets, awaiting response, and resolved this month. Label them as demo data where appropriate.
+- Include “Recent tickets” with sample IDs, titles, status, category, and updated time; clicking a row opens its read-only details.
+- Include a small “Popular help” section with a synthetic VPN error 809 article and two other plausible sample knowledge articles.
+
+## Ask IT conversation
+
+- Build a friendly chat workspace with a new-conversation state, an example prompt chip (“I’m getting VPN error 809”), conversation messages, a multiline composer, send button, and an obvious in-progress state while the mock assistant responds.
+- Mock assistant replies using the real response shape:
+  - `summary: string`
+  - `category: network | hardware | software | security | access | other`
+  - `priority: low | medium | high | critical`
+  - `troubleshooting_steps: string[]`
+  - `requires_escalation: boolean`
+  - `ticket_id: number | null`
+- Render the summary as the assistant’s message, with category and priority badges, numbered troubleshooting steps, and relevant article cards when the mock response includes knowledge results.
+- Use a realistic VPN error 809 demo response that offers safe troubleshooting steps and optionally shows a synthetic VPN status card from the Gateway. Clearly label the service status as a demo/synthetic signal.
+- Show a clear escalation banner when `requires_escalation` is true. Do not show a reviewer approval control or pretend that a reviewer API exists.
+- Support multiple local mock conversations in a conversation list. Keep demo conversations associated with the signed-in mock user and allow starting a fresh conversation.
+
+## Ticket creation safety and ticket views
+
+- Ticket creation is never automatic. Keep the initial authorization state false.
+- If a response or user request suggests creating a ticket, show an explicit confirmation step explaining that a ticket will be created. Only after the user confirms should the mock service return a ticket ID and show a success receipt.
+- Never display a successful ticket ID before the mock service confirms creation. For read-only requests, show no creation prompt and keep the mock ticket count unchanged.
+- The My tickets page is a read-only employee-scoped list with search, status/category filters, and ticket detail drawer/page. Include realistic demo records with IDs, title, status, category, priority, created/updated timestamps, and description.
+- Do not implement edit, close, delete, or reviewer-approval actions because those APIs are not available.
+
+## Knowledge and VPN status
+
+- Knowledge page: searchable list of mock articles with title, category, short excerpt, and “Open article” detail view. Seed the list with “Corporate VPN error 809”.
+- VPN status page or card: show the synthetic corporate VPN status, last checked time, and a small note that this is a training/demo status source. Provide a “Check status” button that refreshes mock data.
+
+## Mock service layer and data
+
+- Create typed interfaces matching the response shape above and types for employee, conversation, ticket, and knowledge article.
+- Put mock behavior in a dedicated module (for example `lib/service-desk-client.ts`) with functions for mock sign-in/sign-out, list tickets, search/open articles, send a support request, and explicitly authorized ticket creation.
+- Make the mock assistant deterministic for the VPN 809 example and provide a second security-incident example that escalates without claiming any real account was disabled.
+- Keep all data synthetic. Add small latency to mock calls to demonstrate loading states, but keep the app snappy.
+- Add a visible “Demo mode · Cognito not connected” label in the signed-in app shell so the mocked session cannot be mistaken for real authentication.
+
+## Important product behavior
+
+- Do not expose an employee ID field or trust client-provided identity as authorization.
+- Do not imply the mock sign-in is Cognito authentication.
+- Do not add registration, password reset, reviewer approval, or destructive account actions.
+- Do not claim a ticket was created unless the mock create-ticket call confirms it.
+- Make the UI usable on desktop, tablet, and mobile, and ensure every visible control has a working mock interaction.

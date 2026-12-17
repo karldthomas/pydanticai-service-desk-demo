@@ -1,0 +1,78 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: IAM-protected AgentCore Gateway for synthetic VPN status
+Parameters:
+  Environment: {Type: String, AllowedPattern: '^[a-z][a-z0-9-]{1,15}$'}
+Resources:
+  GatewayRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement: [{Effect: Allow, Principal: {Service: bedrock-agentcore.amazonaws.com}, Action: sts:AssumeRole}]
+      Policies:
+        - PolicyName: InvokeVpnStatusFixture
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement: [{Effect: Allow, Action: [lambda:InvokeFunction], Resource: !GetAtt VpnStatusFunction.Arn}]
+  VpnStatusFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      Runtime: python3.12
+      Handler: index.handler
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Timeout: 10
+      Code:
+        ZipFile: |
+          def handler(event, context):
+              return {'service': 'corporate-vpn', 'status': 'degraded', 'source': 'synthetic-training-fixture'}
+  LambdaExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement: [{Effect: Allow, Principal: {Service: lambda.amazonaws.com}, Action: sts:AssumeRole}]
+      ManagedPolicyArns: [arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole]
+  Gateway:
+    Type: AWS::BedrockAgentCore::Gateway
+    Properties:
+      Name: !Sub 'servicedesk-${Environment}-gateway'
+      Description: IAM protected VPN status training tool gateway
+      AuthorizerType: AWS_IAM
+      ProtocolType: MCP
+      RoleArn: !GetAtt GatewayRole.Arn
+      Tags: {Application: service-desk, Environment: !Ref Environment}
+  GatewayTarget:
+    Type: AWS::BedrockAgentCore::GatewayTarget
+    DependsOn: LambdaPermission
+    Properties:
+      GatewayIdentifier: !GetAtt Gateway.GatewayIdentifier
+      Name: vpn-status-target
+      Description: Synthetic read-only VPN status
+      CredentialProviderConfigurations:
+        - CredentialProviderType: GATEWAY_IAM_ROLE
+      TargetConfiguration:
+        Mcp:
+          Lambda:
+            LambdaArn: !GetAtt VpnStatusFunction.Arn
+            ToolSchema:
+              InlinePayload:
+                - Name: get_vpn_status
+                  Description: Return synthetic corporate VPN health status.
+                  InputSchema: {Type: object, Properties: {}}
+                  OutputSchema:
+                    Type: object
+                    Properties:
+                      service: {Type: string}
+                      status: {Type: string}
+                      source: {Type: string}
+  LambdaPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref VpnStatusFunction
+      Principal: bedrock-agentcore.amazonaws.com
+      SourceArn: !GetAtt Gateway.GatewayArn
+Outputs:
+  GatewayArn: {Value: !GetAtt Gateway.GatewayArn}
+  GatewayUrl: {Value: !GetAtt Gateway.GatewayUrl}
+  GatewayIdentifier: {Value: !GetAtt Gateway.GatewayIdentifier}

@@ -1,0 +1,66 @@
+version: 1
+name: service-desk
+stack_name_pattern: "{name}-{environment}-{id}"
+artifact_mode: resolve-s3
+steps:
+  - id: run-tests
+    handler: run_tests
+    before: [foundation, database, memory, gateway, agent-artifact, s3-vectors, support-prompt, agent-runtime, web-hosting-site, api]
+  - id: validate-contracts
+    handler: validate_contracts
+    before: [foundation, database, memory, gateway, agent-artifact, s3-vectors, support-prompt, agent-runtime, web-hosting-site, api]
+  - id: check-aws-identity
+    handler: check_aws_identity
+    before: [foundation, database, memory, gateway, agent-artifact, s3-vectors, support-prompt, agent-runtime, web-hosting-site, api]
+  - id: build-runtime-image
+    handler: build_and_push_runtime_image
+    before: [agent-runtime]
+  - id: migrate-and-seed
+    handler: run_database_migrations
+    after: [agent-runtime]
+  - id: seed-knowledge-vectors
+    handler: seed_vector_store
+    after: [agent-runtime]
+  - id: runtime-smoke
+    handler: run_integration_smoke
+    after: [agent-runtime]
+  - id: migrate-api-schema
+    handler: run_database_migrations
+    after: [api]
+  - id: api-smoke
+    handler: run_integration_smoke
+    after: [api]
+  - id: publish-web-app
+    handler: publish_web_app
+    after: [api]
+stacks:
+  - id: foundation
+    template: stacks/foundation.yaml
+    depends_on: []
+  - id: database
+    template: stacks/database.yaml
+    depends_on: [foundation]
+  - id: memory
+    template: stacks/memory.yaml
+    depends_on: []
+  - id: gateway
+    template: stacks/gateway.yaml
+    depends_on: []
+  - id: agent-artifact
+    template: stacks/agent-artifact.yaml
+    depends_on: []
+  - id: s3-vectors
+    template: stacks/s3-vectors.yaml
+    depends_on: []
+  - id: support-prompt
+    template: stacks/support-prompt.yaml
+    depends_on: []
+  - id: agent-runtime
+    template: stacks/agent-runtime.yaml
+    depends_on: [foundation, database, agent-artifact, memory, gateway, s3-vectors, support-prompt]
+  - id: api
+    template: stacks/api.yaml
+    depends_on: [foundation, database, agent-runtime, gateway, web-hosting-site, support-prompt]
+  - id: web-hosting-site
+    template: stacks/web-hosting.yaml
+    depends_on: []

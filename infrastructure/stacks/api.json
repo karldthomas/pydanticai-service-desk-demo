@@ -1,0 +1,52 @@
+{
+  "Configuration": [
+    {
+      "Key": "Environment",
+      "Value": "${EnvironmentName}"
+    },
+    {
+      "Key": "WebOrigin",
+      "Value": "${CF_OUT_WebsiteUrl}"
+    },
+    {
+      "Key": "RuntimeArn",
+      "Value": "${CF_OUT_RuntimeArn}"
+    },
+    {
+      "Key": "GatewayArn",
+      "Value": "${CF_OUT_GatewayArn}"
+    },
+    {
+      "Key": "GatewayUrl",
+      "Value": "${CF_OUT_GatewayUrl}"
+    },
+    {
+      "Key": "DbHost",
+      "Value": "${CF_OUT_DbHost}"
+    },
+    {
+      "Key": "DbName",
+      "Value": "${CF_OUT_DbName}"
+    },
+    {
+      "Key": "DbSecretArn",
+      "Value": "${CF_OUT_DbSecretArn}"
+    },
+    {
+      "Key": "PrivateSubnetA",
+      "Value": "${CF_OUT_PrivateSubnetA}"
+    },
+    {
+      "Key": "PrivateSubnetB",
+      "Value": "${CF_OUT_PrivateSubnetB}"
+    },
+    {
+      "Key": "ApiSecurityGroup",
+      "Value": "${CF_OUT_ApiSecurityGroup}"
+    },
+    {
+      "Key": "SupportPromptArn",
+      "Value": "${CF_OUT_SupportPromptArn}"
+    }
+  ]
+}

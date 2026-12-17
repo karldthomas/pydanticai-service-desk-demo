@@ -1,0 +1,15 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Container repository for the AgentCore service desk runtime
+Resources:
+  AgentRepository:
+    Type: AWS::ECR::Repository
+    Properties:
+      ImageScanningConfiguration: {ScanOnPush: true}
+      EncryptionConfiguration: {EncryptionType: AES256}
+      ImageTagMutability: IMMUTABLE
+      LifecyclePolicy:
+        LifecyclePolicyText: '{"rules":[{"rulePriority":1,"description":"Retain latest 10 images","selection":{"tagStatus":"any","countType":"imageCountMoreThan","countNumber":10},"action":{"type":"expire"}}]}'
+Outputs:
+  RepositoryUri: {Value: !GetAtt AgentRepository.RepositoryUri}
+  RepositoryName: {Value: !Ref AgentRepository}
+  RepositoryArn: {Value: !GetAtt AgentRepository.Arn}

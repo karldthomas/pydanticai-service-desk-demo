@@ -1,0 +1,73 @@
+{
+  "Configuration": [
+    {
+      "Key": "Environment",
+      "Value": "${EnvironmentName}"
+    },
+    {
+      "Key": "ContainerUri",
+      "Value": "${CONTAINER_URI}"
+    },
+    {
+      "Key": "RepositoryArn",
+      "Value": "${CF_OUT_RepositoryArn}"
+    },
+    {
+      "Key": "MemoryId",
+      "Value": "${CF_OUT_MemoryId}"
+    },
+    {
+      "Key": "GatewayArn",
+      "Value": "${CF_OUT_GatewayArn}"
+    },
+    {
+      "Key": "GatewayUrl",
+      "Value": "${CF_OUT_GatewayUrl}"
+    },
+    {
+      "Key": "DbHost",
+      "Value": "${CF_OUT_DbHost}"
+    },
+    {
+      "Key": "DbName",
+      "Value": "${CF_OUT_DbName}"
+    },
+    {
+      "Key": "DbSecretArn",
+      "Value": "${CF_OUT_DbSecretArn}"
+    },
+    {
+      "Key": "DbClusterArn",
+      "Value": "${CF_OUT_DbClusterArn}"
+    },
+    {
+      "Key": "VectorBucketName",
+      "Value": "${CF_OUT_VectorBucketName}"
+    },
+    {
+      "Key": "VectorIndexName",
+      "Value": "${CF_OUT_VectorIndexName}"
+    },
+    {
+      "Key": "PrivateSubnetA",
+      "Value": "${CF_OUT_PrivateSubnetA}"
+    },
+    {
+      "Key": "PrivateSubnetB",
+      "Value": "${CF_OUT_PrivateSubnetB}"
+    },
+    {
+      "Key": "RuntimeSecurityGroup",
+      "Value": "${CF_OUT_RuntimeSecurityGroup}"
+    },
+    {
+      "Key": "BedrockModelId",
+      "Value": "${BEDROCK_MODEL_ID}",
+      "Default": "us.amazon.nova-2-lite-v1:0"
+    },
+    {
+      "Key": "SupportPromptArn",
+      "Value": "${CF_OUT_SupportPromptArn}"
+    }
+  ]
+}

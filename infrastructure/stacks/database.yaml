@@ -1,0 +1,45 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Service desk Aurora PostgreSQL database
+Parameters:
+  Environment: {Type: String, AllowedPattern: '^[a-z][a-z0-9-]{1,15}$'}
+  PrivateSubnetA: {Type: AWS::EC2::Subnet::Id}
+  PrivateSubnetB: {Type: AWS::EC2::Subnet::Id}
+  DatabaseSecurityGroup: {Type: AWS::EC2::SecurityGroup::Id}
+Resources:
+  DbSubnetGroup:
+    Type: AWS::RDS::DBSubnetGroup
+    Properties:
+      DBSubnetGroupDescription: Private service desk database subnets
+      SubnetIds: [!Ref PrivateSubnetA, !Ref PrivateSubnetB]
+  Database:
+    Type: AWS::RDS::DBCluster
+    DeletionPolicy: Snapshot
+    UpdateReplacePolicy: Snapshot
+    Properties:
+      Engine: aurora-postgresql
+      EngineVersion: "16.9"
+      EnableHttpEndpoint: true
+      DatabaseName: servicedesk
+      MasterUsername: service_admin
+      ManageMasterUserPassword: true
+      Port: 5432
+      DBSubnetGroupName: !Ref DbSubnetGroup
+      VpcSecurityGroupIds: [!Ref DatabaseSecurityGroup]
+      StorageEncrypted: true
+      BackupRetentionPeriod: 7
+      ServerlessV2ScalingConfiguration:
+        MinCapacity: 0.5
+        MaxCapacity: 2
+      Tags: [{Key: Environment, Value: !Ref Environment}]
+  Writer:
+    Type: AWS::RDS::DBInstance
+    Properties:
+      DBClusterIdentifier: !Ref Database
+      DBInstanceClass: db.serverless
+      Engine: aurora-postgresql
+      PubliclyAccessible: false
+Outputs:
+  DbHost: {Value: !GetAtt Database.Endpoint.Address}
+  DbName: {Value: servicedesk}
+  DbSecretArn: {Value: !GetAtt Database.MasterUserSecret.SecretArn}
+  DbClusterArn: {Value: !GetAtt Database.DBClusterArn}

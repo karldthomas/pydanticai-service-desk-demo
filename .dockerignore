@@ -1,0 +1,13 @@
+**
+!Dockerfile
+!lambda_api/**
+!lambda_api
+!pyproject.toml
+!uv.lock
+!alembic.ini
+!app/**
+!app
+!migrations/**
+!migrations
+!scripts/**
+!scripts

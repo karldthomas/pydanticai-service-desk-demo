@@ -1,0 +1,8 @@
+{
+  "Configuration": [
+    {
+      "Key": "Environment",
+      "Value": "${EnvironmentName}"
+    }
+  ]
+}

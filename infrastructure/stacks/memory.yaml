@@ -1,0 +1,15 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Actor-scoped conversational memory for the service desk
+Parameters:
+  Environment: {Type: String, AllowedPattern: '^[a-z][a-z0-9-]{1,15}$'}
+Resources:
+  ConversationMemory:
+    Type: AWS::BedrockAgentCore::Memory
+    Properties:
+      Name: !Sub 'service_desk_${Environment}_memory'
+      Description: Short-lived synthetic service desk conversations
+      EventExpiryDuration: 90
+      Tags: {Application: service-desk, Environment: !Ref Environment}
+Outputs:
+  MemoryId: {Value: !GetAtt ConversationMemory.MemoryId}
+  MemoryArn: {Value: !GetAtt ConversationMemory.MemoryArn}

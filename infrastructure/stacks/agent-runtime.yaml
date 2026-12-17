@@ -1,0 +1,234 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: AgentCore Runtime for service desk
+Parameters:
+  Environment: {Type: String, AllowedPattern: '^[a-z][a-z0-9-]{1,15}$'}
+  ContainerUri: {Type: String}
+  RepositoryArn: {Type: String}
+  MemoryId: {Type: String}
+  GatewayArn: {Type: String}
+  GatewayUrl: {Type: String}
+  DbHost: {Type: String}
+  DbName: {Type: String}
+  DbSecretArn: {Type: String}
+  DbClusterArn: {Type: String}
+  VectorBucketName: {Type: String}
+  VectorIndexName: {Type: String}
+  PrivateSubnetA: {Type: AWS::EC2::Subnet::Id}
+  PrivateSubnetB: {Type: AWS::EC2::Subnet::Id}
+  RuntimeSecurityGroup: {Type: AWS::EC2::SecurityGroup::Id}
+  BedrockModelId:
+    Type: String
+    Default: us.amazon.nova-2-lite-v1:0
+  SupportPromptArn: {Type: String}
+Resources:
+  RuntimeRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: bedrock-agentcore.amazonaws.com}
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: RuntimeAccess
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [bedrock:InvokeModel, bedrock:InvokeModelWithResponseStream]
+                Resource: '*'
+              - Effect: Allow
+                Action: [bedrock:GetPrompt]
+                Resource: !Ref SupportPromptArn
+              - Effect: Allow
+                Action: [s3vectors:QueryVectors]
+                Resource: !Sub 'arn:${AWS::Partition}:s3vectors:${AWS::Region}:${AWS::AccountId}:bucket/${VectorBucketName}/index/${VectorIndexName}'
+              - Effect: Allow
+                Action: [secretsmanager:GetSecretValue]
+                Resource: !Ref DbSecretArn
+              - Effect: Allow
+                Action: [ecr:GetAuthorizationToken]
+                Resource: '*'
+              - Effect: Allow
+                Action: [ecr:BatchGetImage, ecr:BatchCheckLayerAvailability, ecr:GetDownloadUrlForLayer]
+                Resource: !Ref RepositoryArn
+              - Effect: Allow
+                Action: [bedrock-agentcore:CreateEvent, bedrock-agentcore:ListEvents]
+                Resource: !Sub 'arn:${AWS::Partition}:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:memory/${MemoryId}'
+              - Effect: Allow
+                Action: [bedrock-agentcore:InvokeGateway]
+                Resource: !Ref GatewayArn
+              - Effect: Allow
+                Action: [logs:CreateLogGroup, logs:CreateLogStream, logs:PutLogEvents]
+                Resource: '*'
+              - Effect: Allow
+                Action: [ec2:CreateNetworkInterface, ec2:DescribeNetworkInterfaces, ec2:DeleteNetworkInterface, ec2:AssignPrivateIpAddresses, ec2:UnassignPrivateIpAddresses]
+                Resource: '*'
+  MigrationCluster:
+    Type: AWS::ECS::Cluster
+    Properties:
+      ClusterName: !Sub 'servicedesk-migrations-${Environment}'
+  MigrationExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement: [{Effect: Allow, Principal: {Service: ecs-tasks.amazonaws.com}, Action: sts:AssumeRole}]
+      ManagedPolicyArns: [arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy]
+  MigrationTaskRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement: [{Effect: Allow, Principal: {Service: ecs-tasks.amazonaws.com}, Action: sts:AssumeRole}]
+      Policies:
+        - PolicyName: MigrationAndVectorSeed
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - {Effect: Allow, Action: [secretsmanager:GetSecretValue], Resource: !Ref DbSecretArn}
+              - Effect: Allow
+                Action: [bedrock:InvokeModel]
+                Resource: '*'
+              - Effect: Allow
+                Action: [s3vectors:PutVectors, s3vectors:QueryVectors]
+                Resource: !Sub 'arn:${AWS::Partition}:s3vectors:${AWS::Region}:${AWS::AccountId}:bucket/${VectorBucketName}/index/${VectorIndexName}'
+  IntegrationTaskRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement: [{Effect: Allow, Principal: {Service: ecs-tasks.amazonaws.com}, Action: sts:AssumeRole}]
+      Policies:
+        - PolicyName: SmokeTestAccess
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - {Effect: Allow, Action: [secretsmanager:GetSecretValue], Resource: !Ref DbSecretArn}
+              - {Effect: Allow, Action: [rds-data:ExecuteStatement], Resource: !Ref DbClusterArn}
+              - Effect: Allow
+                Action: [bedrock-agentcore:InvokeAgentRuntime]
+                Resource:
+                  - !GetAtt Runtime.AgentRuntimeArn
+                  - !Sub '${Runtime.AgentRuntimeArn}/runtime-endpoint/DEFAULT'
+  MigrationLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties: {LogGroupName: !Sub '/service-desk/${Environment}/migrations', RetentionInDays: 30}
+  MigrationTask:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      Family: !Sub 'servicedesk-migration-${Environment}'
+      RequiresCompatibilities: [FARGATE]
+      NetworkMode: awsvpc
+      RuntimePlatform: {CpuArchitecture: ARM64, OperatingSystemFamily: LINUX}
+      Cpu: '512'
+      Memory: '1024'
+      ExecutionRoleArn: !GetAtt MigrationExecutionRole.Arn
+      TaskRoleArn: !GetAtt MigrationTaskRole.Arn
+      ContainerDefinitions:
+        - Name: migration
+          Image: !Ref ContainerUri
+          Essential: true
+          Command: [sh, -c, '/app/.venv/bin/alembic upgrade head && /app/.venv/bin/python -m app.seed']
+          Environment:
+            - {Name: DB_HOST, Value: !Ref DbHost}
+            - {Name: DB_NAME, Value: !Ref DbName}
+            - {Name: DB_SECRET_ARN, Value: !Ref DbSecretArn}
+            - {Name: AWS_REGION, Value: !Ref AWS::Region}
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: !Ref MigrationLogGroup
+              awslogs-region: !Ref AWS::Region
+              awslogs-stream-prefix: migration
+  IntegrationTask:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      Family: !Sub 'servicedesk-integration-${Environment}'
+      RequiresCompatibilities: [FARGATE]
+      NetworkMode: awsvpc
+      RuntimePlatform: {CpuArchitecture: ARM64, OperatingSystemFamily: LINUX}
+      Cpu: '512'
+      Memory: '1024'
+      ExecutionRoleArn: !GetAtt MigrationExecutionRole.Arn
+      TaskRoleArn: !GetAtt IntegrationTaskRole.Arn
+      ContainerDefinitions:
+        - Name: integration
+          Image: !Ref ContainerUri
+          Essential: true
+          Command: [/app/.venv/bin/python, -m, app.integration_smoke]
+          Environment:
+            - {Name: DB_HOST, Value: !Ref DbHost}
+            - {Name: DB_NAME, Value: !Ref DbName}
+            - {Name: DB_SECRET_ARN, Value: !Ref DbSecretArn}
+            - {Name: DB_CLUSTER_ARN, Value: !Ref DbClusterArn}
+            - {Name: BEDROCK_AGENT_RUNTIME_ARN, Value: !GetAtt Runtime.AgentRuntimeArn}
+            - {Name: AWS_REGION, Value: !Ref AWS::Region}
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: !Ref MigrationLogGroup
+              awslogs-region: !Ref AWS::Region
+              awslogs-stream-prefix: integration
+  VectorSeedTask:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      Family: !Sub 'servicedesk-vector-seed-${Environment}'
+      RequiresCompatibilities: [FARGATE]
+      NetworkMode: awsvpc
+      RuntimePlatform: {CpuArchitecture: ARM64, OperatingSystemFamily: LINUX}
+      Cpu: '512'
+      Memory: '1024'
+      ExecutionRoleArn: !GetAtt MigrationExecutionRole.Arn
+      TaskRoleArn: !GetAtt MigrationTaskRole.Arn
+      ContainerDefinitions:
+        - Name: vector-seed
+          Image: !Ref ContainerUri
+          Essential: true
+          Command: [/app/.venv/bin/python, /app/scripts/seed_vector_store.py, --region, !Ref AWS::Region, --vector-bucket, !Ref VectorBucketName, --index, !Ref VectorIndexName]
+          Environment:
+            - {Name: AWS_REGION, Value: !Ref AWS::Region}
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: !Ref MigrationLogGroup
+              awslogs-region: !Ref AWS::Region
+              awslogs-stream-prefix: vector-seed
+  Runtime:
+    Type: AWS::BedrockAgentCore::Runtime
+    Properties:
+      AgentRuntimeName: !Sub 'servicedesk_${Environment}'
+      Description: Agentic IT service desk training runtime
+      RoleArn: !GetAtt RuntimeRole.Arn
+      ProtocolConfiguration: HTTP
+      NetworkConfiguration:
+        NetworkMode: VPC
+        NetworkModeConfig:
+          SecurityGroups: [!Ref RuntimeSecurityGroup]
+          Subnets: [!Ref PrivateSubnetA, !Ref PrivateSubnetB]
+      AgentRuntimeArtifact:
+        ContainerConfiguration:
+          ContainerUri: !Ref ContainerUri
+      EnvironmentVariables:
+        DB_HOST: !Ref DbHost
+        DB_NAME: !Ref DbName
+        DB_SECRET_ARN: !Ref DbSecretArn
+        DB_CLUSTER_ARN: !Ref DbClusterArn
+        VECTOR_BUCKET_NAME: !Ref VectorBucketName
+        VECTOR_INDEX_NAME: !Ref VectorIndexName
+        BEDDING_MODEL_ID: amazon.titan-embed-text-v2:0
+        BEDROCK_MODEL_ID: !Ref BedrockModelId
+        SUPPORT_PROMPT_ARN: !Ref SupportPromptArn
+        MEMORY_ID: !Ref MemoryId
+        GATEWAY_URL: !Ref GatewayUrl
+        AWS_REGION: !Ref AWS::Region
+      Tags: {Environment: !Ref Environment, Application: service-desk}
+Outputs:
+  MigrationClusterArn: {Value: !Ref MigrationCluster}
+  MigrationTaskDefinitionArn: {Value: !Ref MigrationTask}
+  IntegrationTaskDefinitionArn: {Value: !Ref IntegrationTask}
+  VectorSeedTaskDefinitionArn: {Value: !Ref VectorSeedTask}
+  MigrationLogGroupName: {Value: !Ref MigrationLogGroup}
+  RuntimeArn: {Value: !GetAtt Runtime.AgentRuntimeArn}
+  RuntimeId: {Value: !GetAtt Runtime.AgentRuntimeId}
