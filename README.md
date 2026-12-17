@@ -193,9 +193,9 @@ Aurora's Data API is enabled. Normal service workflows use the runtime's private
 
 ## AWS deployment prerequisites
 
-The full AWS deployment requires Python 3.12, Node.js/npm, AWS CLI, AWS SAM CLI, Docker, and AWS credentials with permissions for the application resources and Bedrock models. The default region is `us-east-1` and the default environment is `dev`; set `AWS_PROFILE`, `AWS_REGION`, and optionally `AWS_EXPECTED_ACCOUNT_ID` for your deployment. Aurora, NAT Gateway, AgentCore, vector storage, CloudFront, and model inference can incur charges.
+The full AWS deployment requires Python 3.12, Node.js/npm, AWS CLI, AWS SAM CLI, Docker, and AWS credentials with permissions for the application resources and Bedrock models. The default region is `us-east-1` and the default environment is `dev`; set `AWS_REGION` and `ENVIRONMENT_NAME` to customize the target. Aurora, NAT Gateway, AgentCore, vector storage, CloudFront, and model inference can incur charges.
 
-The deployed application is [Ask IT](https://d3c6fnx70gzs3i.cloudfront.net/ask/). Sign-in requires an administrator-provisioned Cognito account.
+After deployment, open the `WebsiteUrl` output from the `web-hosting-site` stack and add `/ask/` to visit Ask IT. Sign-in requires an administrator-provisioned Cognito account.
 
 ## Deploy the modular SAM stacks
 
@@ -207,7 +207,7 @@ With the deployment dependencies installed for `python3` and AWS credentials con
 ./deploy-all.sh
 ```
 
-The script uses the standard AWS credential chain. Set `AWS_PROFILE`, `AWS_REGION`, or `AWS_EXPECTED_ACCOUNT_ID` before running it to select or verify a deployment target. For recovery work, `--stack X` deploys only `X` and hydrates its predecessor outputs from CloudFormation; `--from X` deploys `X` and every downstream stack. Keep the environment name consistent with the intended stack namespace. Aurora retains a final snapshot on deletion; review data-retention consequences before removing stacks.
+The script uses the standard AWS credential chain. Set `AWS_REGION` before running it to select a region. For recovery work, `--stack X` deploys only `X` and hydrates its predecessor outputs from CloudFormation; `--from X` deploys `X` and every downstream stack. Keep the environment name consistent with the intended stack namespace. Aurora retains a final snapshot on deletion; review data-retention consequences before removing stacks.
 
 ### Change the agent prompt
 
